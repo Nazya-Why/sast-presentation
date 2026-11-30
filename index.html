@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Статичний аналіз безпеки — Лабораторна робота №9</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<div class="vignette" aria-hidden="true"></div>
+
+<!-- HUD -->
+<div class="hud" aria-hidden="true">
+  <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+  <div class="hud-top-left"><span class="dot"></span>LAB 09 <b>/</b> SAST <b>/</b> BANDIT 1.9.4</div>
+  <div class="hud-bottom-left"><span id="ttl">Обкладинка</span></div>
+  <div class="hud-bottom-right">PYGOAT · 5280 LOC · 130 FINDINGS</div>
+  <div class="progress"><i id="prog"></i></div>
+</div>
+<aside class="rail" id="rail" aria-hidden="true">
+  <div class="ticks" id="ticks"></div>
+</aside>
+<div class="counter" aria-hidden="true"><b id="cnt">01</b><span> / <i id="tot">16</i></span></div>
+
+<main class="stage" id="stage">
+
+  <!-- 01 — Титул -->
+  <section class="slide hero cover" data-bg="0" data-title="Обкладинка">
+    <div class="cover-in">
+      <p class="eyebrow r">Лабораторна робота №9 · Безпека веб-додатків</p>
+      <h1 class="display r">Статичний аналіз<br>безпеки <span class="dim">з Bandit</span></h1>
+      <div class="cmd r"><span class="ps">$</span> <span class="typed">bandit -r pygoat -f txt -o bandit_report.txt</span><span class="caret"></span></div>
+      <dl class="meta r">
+        <div><dt>Курс</dt><dd>Безпека веб-додатків</dd></div>
+        <div><dt>Виконали</dt><dd>ст. гр. КБ-307</dd></div>
+        <div><dt>Прийняв</dt><dd>Побережник В. О.</dd></div>
+        <div><dt>Кафедра</dt><dd>ЗІ · ІКТА · НУ «ЛП» · 2026</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <!-- 02 — Мета -->
+  <section class="slide" data-bg="1" data-title="Мета роботи">
+    <div class="content">
+      <p class="eyebrow r">Мета роботи</p>
+      <h2 class="title r">Знайти вразливості в коді, не запускаючи його, <span class="dim">і зрозуміти, де сканер помиляється.</span></h2>
+      <div class="grid3">
+        <article class="card r"><span class="num">01 · ЩО</span><h3>SAST</h3><p>Статичний аналіз: сканер розбирає синтаксичне дерево (AST) коду й шукає небезпечні конструкції без запуску програми.</p></article>
+        <article class="card r"><span class="num">02 · ЧИМ</span><h3>Bandit 1.9.4</h3><p>Аналізатор безпеки для Python. Кожна знахідка має правило <code>B-xxx</code>, рівень серйозності та достовірності.</p></article>
+        <article class="card r"><span class="num">03 · ДЕ</span><h3>PyGoat</h3><p>Навмисно вразливий вебдодаток: полігон, на якому сканер гарантовано має що знайти.</p></article>
+      </div>
+      <p class="note r">Усе сканування виконано локально в ізольованому середовищі <b>.venv</b>.</p>
+    </div>
+  </section>
+
+  <!-- 03 — Завдання -->
+  <section class="slide" data-bg="2" data-title="Завдання">
+    <div class="content">
+      <p class="eyebrow r">Завдання</p>
+      <h2 class="title r">Два завдання: <span class="dim">знайти вразливості й перевірити сам сканер.</span></h2>
+      <div class="tasks">
+        <div class="task r">
+          <div class="task-h"><b>01</b><span>Статичний аналіз PyGoat</span></div>
+          <ol>
+            <li>Теорія SAST і документація Bandit</li>
+            <li>Встановлення Bandit у <code>.venv</code></li>
+            <li>Завантаження вразливого PyGoat</li>
+            <li>Сканування всього коду</li>
+            <li>Розбір прикладів High, Medium, Low</li>
+          </ol>
+        </div>
+        <div class="task r">
+          <div class="task-h"><b>02</b><span>Межі статичного аналізу</span></div>
+          <ol>
+            <li>Три приклади коду з хибно-позитивним спрацюванням</li>
+            <li>Аналіз причин такої реакції сканера</li>
+          </ol>
+          <p class="done">✓ Обидва завдання виконано</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 04 — Середовище -->
+  <section class="slide s-evidence" data-bg="3" data-title="Підготовка середовища">
+    <div class="ev-info">
+      <p class="eyebrow r">Завдання 1 · підготовка</p>
+      <h2 class="title sm r">Ізольоване середовище <span class="dim">і встановлення Bandit</span></h2>
+      <p class="payload r"><code>python -m venv .venv → pip install bandit</code></p>
+      <div class="stepbox r">
+        <div class="step-meta"><span>Крок <b class="sn">01</b> / <b class="stot">02</b></span><span class="fig-lbl"></span></div>
+        <p class="step-text"></p>
+        <div class="segs"></div>
+      </div>
+    </div>
+    <div class="ev-shot r">
+      <figure class="frame shot" tabindex="0" role="button" aria-label="Відкрити скріншот на весь екран">
+        <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="shot-url mono"></span><span class="figno mono"></span></div>
+        <div class="shot-img"><img alt=""></div>
+      </figure>
+    </div>
+    <div class="steps-data" hidden>
+<div data-fig="img/fig1.png" data-url="Windows PowerShell" data-cap="Рис. 1 — Створення віртуального середовища .venv у робочій директорії lab_sast_bandit">У директорії <code>lab_sast_bandit</code> створено ізольоване середовище: <code>python -m venv .venv</code>.</div>
+<div data-fig="img/fig2.png" data-url="Windows PowerShell" data-cap="Рис. 2 — Налаштування політики виконання PowerShell, активація .venv та встановлення bandit">Політика <code>RemoteSigned</code> дозволила активувати <code>.venv</code>, після чого встановлено <b>bandit 1.9.4</b> з залежностями.</div>
+    </div>
+  </section>
+
+  <!-- 05 — Сканування -->
+  <section class="slide s-evidence" data-bg="4" data-title="Сканування PyGoat">
+    <div class="ev-info">
+      <p class="eyebrow r">Завдання 1 · сканування</p>
+      <h2 class="title sm r">Рекурсивний аналіз <span class="dim">усього PyGoat</span></h2>
+      <p class="payload r"><code>bandit -r pygoat -x */venv/*,*/migrations/* -o bandit_report.txt</code></p>
+      <div class="stepbox r">
+        <div class="step-meta"><span>Крок <b class="sn">01</b> / <b class="stot">03</b></span><span class="fig-lbl"></span></div>
+        <p class="step-text"></p>
+        <div class="segs"></div>
+      </div>
+    </div>
+    <div class="ev-shot r">
+      <figure class="frame shot" tabindex="0" role="button" aria-label="Відкрити скріншот на весь екран">
+        <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="shot-url mono"></span><span class="figno mono"></span></div>
+        <div class="shot-img"><img alt=""></div>
+      </figure>
+    </div>
+    <div class="steps-data" hidden>
+<div data-fig="img/fig3.png" data-url="Windows PowerShell" data-cap="Рис. 3 — Клонування репозиторію pygoat та формування текстового звіту bandit_report.txt утилітою bandit">Клоновано PyGoat з GitHub і запущено сканування без віртуальних середовищ і міграцій. Результат збережено у <code>bandit_report.txt</code>.</div>
+<div data-fig="img/fig4.png" data-url="bandit_report.txt" data-cap="Рис. 4 — Підсумкова статистика сканування коду pygoat у файлі bandit_report.txt">Підсумок звіту: проскановано <b>5280</b> рядків коду, пропущених файлів немає.</div>
+<div data-fig="img/fig5.png" data-url="bandit_report.txt" data-cap="Рис. 5 — Перегляд виявлених вразливостей у звіті bandit_report.txt">Кожна знахідка має правило, CWE, рівні <b>Severity</b> і <b>Confidence</b> та точне місце в коді.</div>
+    </div>
+  </section>
+
+  <!-- 06 — Цифри -->
+  <section class="slide" data-bg="5" data-title="Результати сканування">
+    <div class="content">
+      <p class="eyebrow r">Результати сканування</p>
+      <h2 class="title r">5280 рядків коду — <span class="dim">130 потенційних проблем.</span></h2>
+      <div class="grid3 stats">
+        <article class="card stat high r"><span class="num">SEVERITY · HIGH</span><b class="big">23</b><span class="bar"><i style="--w:.177"></i></span><p>Критичні: можуть дати виконання коду або повний доступ.</p></article>
+        <article class="card stat med r"><span class="num">SEVERITY · MEDIUM</span><b class="big">32</b><span class="bar"><i style="--w:.246"></i></span><p>Небезпечні конструкції, що за певних умов стають атакою.</p></article>
+        <article class="card stat low r"><span class="num">SEVERITY · LOW</span><b class="big">75</b><span class="bar"><i style="--w:.577"></i></span><p>Погані практики: секрети в коді, <code>assert</code> тощо.</p></article>
+      </div>
+      <p class="note r">Confidence: <b>High 27</b> · <b>Medium 101</b> · <b>Low 2</b> · пропущених файлів <b>0</b></p>
+    </div>
+  </section>
+
+  <!-- 07 — Розділ -->
+  <section class="slide hero section" data-bg="6" data-title="Три рівні серйозності">
+    <div class="sec-in">
+      <span class="sec-no r">02</span>
+      <div>
+        <p class="eyebrow r">Аналіз знахідок</p>
+        <h1 class="display r">Три рівні<br>серйозності</h1>
+        <p class="lead r">По одному прикладу з PyGoat: де знайдено, у чому проблема, як її використати й як виправити.</p>
+        <div class="chips r"><span class="chip high">B201 · HIGH</span><span class="chip med">B506 · MEDIUM</span><span class="chip low">B105 · LOW</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 08 — High -->
+  <section class="slide s-evidence" data-bg="7" data-title="High · B201">
+    <div class="ev-info">
+      <p class="eyebrow r"><span class="sev sev-high">High</span> B201 · CWE-94</p>
+      <h2 class="title sm r">Flask у режимі <span class="dim">налагодження</span></h2>
+      <p class="payload r"><code>app.run(host='0.0.0.0', port=8080, debug=True)</code></p>
+      <div class="stepbox r">
+        <div class="step-meta"><span>Крок <b class="sn">01</b> / <b class="stot">04</b></span><span class="fig-lbl"></span></div>
+        <p class="step-text"></p>
+        <div class="segs"></div>
+      </div>
+    </div>
+    <div class="ev-shot r">
+      <figure class="frame shot" tabindex="0" role="button" aria-label="Відкрити скріншот на весь екран">
+        <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="shot-url mono"></span><span class="figno mono"></span></div>
+        <div class="shot-img"><img alt=""></div>
+      </figure>
+    </div>
+    <div class="steps-data" hidden>
+<div data-fig="img/fig6.png" data-url="bopla_lab/app.py:152" data-cap="Рис. 6 — Приклад High-вразливості"><b>Суть.</b> <code>debug=True</code> вмикає інтерактивний відлагоджувач Werkzeug, а <code>0.0.0.0</code> відкриває сервіс з усіх мережевих інтерфейсів.</div>
+<div data-fig="img/fig6.png" data-url="bopla_lab/app.py:152" data-cap="Рис. 6 — Приклад High-вразливості"><b>Ризик.</b> Після будь-якого необробленого винятку зловмисник може через консоль відлагодження виконати довільний код на сервері (RCE).</div>
+<div data-fig="img/fig6.png" data-url="bopla_lab/app.py:152" data-cap="Рис. 6 — Приклад High-вразливості"><b>Контекст.</b> Confidence: Medium. У PyGoat це навчальний приклад, але в продакшні така конфігурація є критичною вразливістю.</div>
+<div data-fig="img/fig6.png" data-url="bopla_lab/app.py:152" data-cap="Рис. 6 — Приклад High-вразливості"><b>Усунення.</b> <code>debug=False</code>, параметри запуску через змінні середовища, WSGI-сервер (Gunicorn, uWSGI) замість сервера розробки.</div>
+    </div>
+  </section>
+
+  <!-- 09 — Medium -->
+  <section class="slide s-evidence" data-bg="8" data-title="Medium · B506">
+    <div class="ev-info">
+      <p class="eyebrow r"><span class="sev sev-med">Medium</span> B506 · CWE-20</p>
+      <h2 class="title sm r">Небезпечна <span class="dim">десеріалізація YAML</span></h2>
+      <p class="payload r"><code>yaml.load(file.stream, Loader=yaml.Loader)</code></p>
+      <div class="stepbox r">
+        <div class="step-meta"><span>Крок <b class="sn">01</b> / <b class="stot">04</b></span><span class="fig-lbl"></span></div>
+        <p class="step-text"></p>
+        <div class="segs"></div>
+      </div>
+    </div>
+    <div class="ev-shot r">
+      <figure class="frame shot" tabindex="0" role="button" aria-label="Відкрити скріншот на весь екран">
+        <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="shot-url mono"></span><span class="figno mono"></span></div>
+        <div class="shot-img"><img alt=""></div>
+      </figure>
+    </div>
+    <div class="steps-data" hidden>
+<div data-fig="img/fig7.png" data-url="a9_uckv_lab/app.py:62" data-cap="Рис. 7 — Приклад Medium-вразливості"><b>Суть.</b> <code>yaml.Loader</code> дозволяє створювати довільні об'єкти Python через спеціальні теги <code>!!python/object/...</code>.</div>
+<div data-fig="img/fig7.png" data-url="a9_uckv_lab/app.py:62" data-cap="Рис. 7 — Приклад Medium-вразливості"><b>Ризик.</b> Спеціально сформований YAML-файл під час розбору викликає небезпечні конструктори, аж до виконання довільного коду.</div>
+<div data-fig="img/fig7.png" data-url="a9_uckv_lab/app.py:62" data-cap="Рис. 7 — Приклад Medium-вразливості"><b>Контекст.</b> Confidence: High. Сканер чітко бачить виклик небезпечного завантажувача, а модуль у PyGoat створено саме для цієї вразливості.</div>
+<div data-fig="img/fig7.png" data-url="a9_uckv_lab/app.py:62" data-cap="Рис. 7 — Приклад Medium-вразливості"><b>Усунення.</b> Замінити на <code>yaml.safe_load(file.stream)</code>: він створює лише базові структури даних.</div>
+    </div>
+  </section>
+
+  <!-- 10 — Low -->
+  <section class="slide s-evidence" data-bg="9" data-title="Low · B105">
+    <div class="ev-info">
+      <p class="eyebrow r"><span class="sev sev-low">Low</span> B105 · CWE-259</p>
+      <h2 class="title sm r">Паролі <span class="dim">прямо в коді</span></h2>
+      <p class="payload r"><code>"user1": {"password": "password123", ...}</code></p>
+      <div class="stepbox r">
+        <div class="step-meta"><span>Крок <b class="sn">01</b> / <b class="stot">04</b></span><span class="fig-lbl"></span></div>
+        <p class="step-text"></p>
+        <div class="segs"></div>
+      </div>
+    </div>
+    <div class="ev-shot r">
+      <figure class="frame shot" tabindex="0" role="button" aria-label="Відкрити скріншот на весь екран">
+        <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="shot-url mono"></span><span class="figno mono"></span></div>
+        <div class="shot-img"><img alt=""></div>
+      </figure>
+    </div>
+    <div class="steps-data" hidden>
+<div data-fig="img/fig8.png" data-url="bopla_lab/app.py:48" data-cap="Рис. 8 — Приклад Low-вразливості"><b>Суть.</b> Паролі облікових записів зберігаються відкритим текстом у словнику <code>users</code> у вихідному коді.</div>
+<div data-fig="img/fig8.png" data-url="bopla_lab/app.py:48" data-cap="Рис. 8 — Приклад Low-вразливості"><b>Ризик.</b> Будь-хто з доступом до репозиторію прочитає облікові дані й спробує їх для входу чи на інших системах.</div>
+<div data-fig="img/fig8.png" data-url="bopla_lab/app.py:48" data-cap="Рис. 8 — Приклад Low-вразливості"><b>Контекст.</b> Confidence: Medium. У PyGoat це тестові записи, але в реальному застосунку це порушення вимог безпеки.</div>
+<div data-fig="img/fig8.png" data-url="bopla_lab/app.py:48" data-cap="Рис. 8 — Приклад Low-вразливості"><b>Усунення.</b> Секрети винести в змінні середовища чи сховище секретів, паролі зберігати як хеші: <b>Argon2</b>, <b>bcrypt</b>, <b>PBKDF2</b>.</div>
+    </div>
+  </section>
+
+  <!-- 11 — Розділ -->
+  <section class="slide hero section" data-bg="10" data-title="Хибні спрацювання">
+    <div class="sec-in">
+      <span class="sec-no r">03</span>
+      <div>
+        <p class="eyebrow r">Завдання 2</p>
+        <h1 class="display r">Коли сканер<br>помиляється</h1>
+        <p class="lead r">Три фрагменти безпечного коду, на які Bandit усе одно реагує як на вразливість.</p>
+        <div class="chips r"><span class="chip">B608</span><span class="chip">B101</span><span class="chip">B105</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 12 — false_positives_demo.py -->
+  <section class="slide s-evidence" data-bg="11" data-title="false_positives_demo.py">
+    <div class="ev-info">
+      <p class="eyebrow r">Завдання 2 · експеримент</p>
+      <h2 class="title sm r">25 рядків коду — <span class="dim">3 хибні тривоги</span></h2>
+      <p class="payload r"><code>bandit false_positives_demo.py</code></p>
+      <div class="stepbox r">
+        <div class="step-meta"><span>Крок <b class="sn">01</b> / <b class="stot">03</b></span><span class="fig-lbl"></span></div>
+        <p class="step-text"></p>
+        <div class="segs"></div>
+      </div>
+    </div>
+    <div class="ev-shot r">
+      <figure class="frame shot" tabindex="0" role="button" aria-label="Відкрити скріншот на весь екран">
+        <div class="bar"><span class="lights"><i></i><i></i><i></i></span><span class="shot-url mono"></span><span class="figno mono"></span></div>
+        <div class="shot-img"><img alt=""></div>
+      </figure>
+    </div>
+    <div class="steps-data" hidden>
+<div data-fig="img/fig9.png" data-url="false_positives_demo.py" data-cap="Рис. 9 — false_positives_demo.py з трьома сценаріями для перевірки хибно-позитивних спрацювань Bandit">Тестовий файл із трьома свідомо безпечними сценаріями: SQL з allowlist, <code>assert</code> для інваріанту і фіктивний тестовий токен.</div>
+<div data-fig="img/fig10.png" data-url="Windows PowerShell" data-cap="Рис. 10 — Виявлені попередження Bandit (B608, B101, B105) під час сканування файлу false_positives_demo.py">Bandit позначив усі три: <code>B608</code>, <code>B101</code> і <code>B105</code>.</div>
+<div data-fig="img/fig11.png" data-url="Windows PowerShell" data-cap="Рис. 11 — Підсумкова статистика сканування файлу false_positives_demo.py (25 рядків коду, 3 спрацювання)">Підсумок: 25 рядків і 3 попередження (Medium — 1, Low — 2), хоча реальної вразливості немає жодної.</div>
+    </div>
+  </section>
+
+  <!-- 13 — Таблиця -->
+  <section class="slide" data-bg="12" data-title="Розбір хибних спрацювань">
+    <div class="content">
+      <p class="eyebrow r">Розбір</p>
+      <h2 class="title r">Що побачив Bandit — <span class="dim">і чому це безпечно.</span></h2>
+      <div class="table-wrap r">
+        <table class="compare">
+          <thead><tr><th>Правило</th><th>Severity · Confidence</th><th>Що побачив сканер</th><th>Чому це хибна тривога</th></tr></thead>
+          <tbody>
+            <tr><td><code>B608</code><br><span class="tsub">SQL expression</span></td><td><span class="sev sev-med">Medium</span> Low</td><td>SQL-запит через f-string з <code>{safe_col}</code></td><td>Назва колонки береться лише зі словника дозволених значень (allowlist)</td></tr>
+            <tr><td><code>B101</code><br><span class="tsub">assert used</span></td><td><span class="sev sev-low">Low</span> High</td><td><code>assert result &gt;= 0.0</code> зникає при <code>python -O</code></td><td>Вхідні дані вже перевірені через <code>ValueError</code>, assert лише страхує розрахунок</td></tr>
+            <tr><td><code>B105</code><br><span class="tsub">hardcoded password</span></td><td><span class="sev sev-low">Low</span> Medium</td><td>Рядок у змінній <code>sample_token</code></td><td>Явно фіктивне значення для локального тесту, без доступу до реальних систем</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 14 — Причини -->
+  <section class="slide" data-bg="13" data-title="Чому SAST помиляється">
+    <div class="content">
+      <p class="eyebrow r">Обмеження статичного аналізу</p>
+      <h2 class="title r">Чому сканер <span class="dim">не бачить контексту.</span></h2>
+      <div class="grid4">
+        <article class="card r"><span class="num">01</span><h3>Код не виконується</h3><p>SAST читає AST без запуску програми й не знає фактичних значень змінних.</p></article>
+        <article class="card r"><span class="num">02</span><h3>Неповний потік даних</h3><p>Попередні перевірки, allowlist чи призначення функції губляться.</p></article>
+        <article class="card r"><span class="num">03</span><h3>Шаблони й ключові слова</h3><p>B101 і B105 реагують на саму конструкцію чи назву змінної, а не на загрозу.</p></article>
+        <article class="card accent r"><span class="num">04</span><h3>Recall понад Precision</h3><p>Сканери навмисно чутливі, щоб не пропустити справжню загрозу. Частину знахідок перевіряють вручну.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <!-- 15 — Висновки -->
+  <section class="slide" data-bg="14" data-title="Висновки">
+    <div class="content">
+      <p class="eyebrow r">Висновки</p>
+      <h2 class="title r">Що показала робота.</h2>
+      <div class="grid2">
+        <article class="card r"><span class="num">PYGOAT</span><h3>Bandit на PyGoat</h3><p>5280 рядків коду і 130 знахідок рівнів High, Medium та Low за одне сканування.</p></article>
+        <article class="card r"><span class="num">B201 · B506 · B105</span><h3>Типові вразливості</h3><p>Режим налагодження, небезпечний YAML, паролі в коді. Для кожної є конкретне виправлення.</p></article>
+        <article class="card r"><span class="num">B608 · B101 · B105</span><h3>Хибні тривоги</h3><p>Спрацювали на безпечному коді через відсутність контексту виконання.</p></article>
+        <article class="card accent r"><span class="num">ВИСНОВОК</span><h3>Сканер плюс експерт</h3><p>Результати SAST потребують ручної перевірки й поєднання з іншими практиками безпеки.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <!-- 16 — Фінал -->
+  <section class="slide hero cover final" data-bg="15" data-title="Дякую за увагу">
+    <div class="cover-in">
+      <p class="eyebrow r">Дякую за увагу</p>
+      <h1 class="display r">Питання?</h1>
+      <div class="cmd r"><span class="ps">$</span> <span class="typed">echo "scan complete: 130 findings, 0 skipped"</span><span class="caret"></span></div>
+      <dl class="meta r">
+        <div><dt>Виконали</dt><dd>ст. гр. КБ-307</dd></div>
+        <div><dt>Курс</dt><dd>Безпека веб-додатків · №9</dd></div>
+      </dl>
+    </div>
+  </section>
+
+</main>
+
+<!-- lightbox -->
+<div class="lightbox" id="lb" hidden>
+  <img id="lbImg" alt="">
+  <div class="lb-cap" id="lbCap"></div>
+</div>
+
+<script src="bg.js"></script>
+<script src="deck.js"></script>
+</body>
+</html>
